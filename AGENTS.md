@@ -36,7 +36,7 @@ Two jobs run on push/PR:
 
 ## Dependencies
 
-Pinned in `requirements.txt`. Install with `pip install -r requirements.txt` (devcontainer does this automatically on create). Key versions: ansible-core 2.19.0, molecule 25.6.0, yamllint 1.37.1.
+Managed by [uv](https://docs.astral.sh/uv/): declared in `pyproject.toml`, pinned in `uv.lock`, installed into `.venv` by `make setup` (devcontainer does this automatically on create). Run everything through `uv run <tool>` or a `make` target. Key versions: ansible-core 2.21, molecule 26.10, ansible-lint 26.11, yamllint 1.38. Python is pinned to 3.12 (`.python-version`).
 
 ## YAML linting
 
