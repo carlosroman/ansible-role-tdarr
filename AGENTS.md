@@ -27,6 +27,7 @@ Override distro without a make target: `MOLECULE_DISTRO=debian12 molecule test`.
 - **Config**: `molecule/default/molecule.yml`
 - **Converge playbook**: `molecule/default/converge.yml` — references the role by its Galaxy name
 - Requires Docker running locally. The devcontainer includes docker-in-docker.
+- Fedora 45+ targets ship Python 3.15, which ansible-core 2.21 cannot run modules on (only 2.22+ supports it, and 2.22 drops Python 3.12). `molecule/default/prepare.yml` bootstraps `python3.14` on those targets and `make test/fedora-45` sets `MOLECULE_PYTHON_INTERPRETER=/usr/bin/python3.14` (consumed by `molecule.yml`).
 
 ## CI workflow (`.github/workflows/ci.yml`)
 
@@ -36,7 +37,7 @@ Two jobs run on push/PR:
 
 ## Dependencies
 
-Managed by [uv](https://docs.astral.sh/uv/): declared in `pyproject.toml`, pinned in `uv.lock`, installed into `.venv` by `make setup` (devcontainer does this automatically on create). Run everything through `uv run <tool>` or a `make` target. Key versions: ansible-core 2.21, molecule 26.10, ansible-lint 26.11, yamllint 1.38. Python is pinned to 3.12 (`.python-version`).
+Managed by [uv](https://docs.astral.sh/uv/): declared in `pyproject.toml`, pinned in `uv.lock`, installed into `.venv` by `make setup` (devcontainer does this automatically on create). Run everything through `uv run <tool>` or a `make` target. Key versions: ansible-core 2.21, molecule 26.10, ansible-lint 26.11, yamllint 1.38. Python is pinned to 3.12 (`.python-version`); ansible-core is capped at `<2.22` because 2.22 drops Python 3.12 support.
 
 ## YAML linting
 
