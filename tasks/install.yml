@@ -1,0 +1,146 @@
+#SPDX-License-Identifier: MIT-0
+---
+- name: Create Tdarr group
+  ansible.builtin.group:
+    name: "{{ tdarr_group }}"
+    system: true
+    state: present
+
+- name: Create Tdarr user
+  ansible.builtin.user:
+    name: "{{ tdarr_user }}"
+    group: "{{ tdarr_group }}"
+    system: true
+    home: "{{ tdarr_dir }}"
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: Create Tdarr directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ tdarr_user }}"
+    group: "{{ tdarr_group }}"
+    mode: "0755"
+  loop:
+    - "{{ tdarr_dir }}"
+    - "{{ tdarr_dir }}/configs"
+    - "{{ tdarr_dir }}/logs"
+
+- name: Set enabled module names
+  ansible.builtin.set_fact:
+    tdarr_enabled_module_names: >-
+      {{ (['Tdarr_Server'] if tdarr_server_enabled | bool else [])
+         + (['Tdarr_Node'] if tdarr_node_enabled | bool else []) }}
+
+- name: Check for Tdarr updater configuration
+  ansible.builtin.stat:
+    path: "{{ tdarr_dir }}/configs/Tdarr_Updater_Config.json"
+  register: tdarr_updater_config_stat
+
+- name: Read Tdarr updater configuration
+  ansible.builtin.slurp:
+    src: "{{ tdarr_dir }}/configs/Tdarr_Updater_Config.json"
+  register: tdarr_updater_config_raw
+  when: tdarr_updater_config_stat.stat.exists
+  changed_when: false
+
+# configs/Tdarr_Updater_Config.json tracks per-module currentVersion and
+# requiredVersion; the role rewrites it so manual runs of the upstream
+# Tdarr_Updater stay pinned to tdarr_version as well.
+- name: Parse installed Tdarr versions
+  ansible.builtin.set_fact:
+    tdarr_installed_config: >-
+      {{ (tdarr_updater_config_raw.content | b64decode | from_json)
+         if tdarr_updater_config_stat.stat.exists else {} }}
+
+- name: Fetch Tdarr release manifests
+  ansible.builtin.uri:
+    url: "{{ tdarr_base_url }}/{{ tdarr_version }}/{{ tdarr_platform_arch }}/{{ item.name }}.zip.manifest.json"
+    return_contents: true
+    timeout: 30
+  loop: "{{ tdarr_modules }}"
+  when: item.name in tdarr_enabled_module_names
+  register: tdarr_manifests
+  changed_when: false
+
+- name: Build module checksum lookup from release manifests
+  ansible.builtin.set_fact:
+    tdarr_manifest_sha256: >-
+      {{ dict(tdarr_manifests.results | selectattr('json', 'defined') | map(attribute='item.name')
+              | zip(tdarr_manifests.results | selectattr('json', 'defined')
+                    | map(attribute='json.zipSha256'))) }}
+
+- name: Install Tdarr modules
+  ansible.builtin.include_tasks: install_module.yml
+  loop: "{{ tdarr_modules }}"
+  loop_control:
+    loop_var: tdarr_module
+  when: tdarr_module.name in tdarr_enabled_module_names
+
+- name: Write Tdarr updater configuration (pins module versions)
+  ansible.builtin.template:
+    src: tdarr_updater_config.json
+    dest: "{{ tdarr_dir }}/configs/Tdarr_Updater_Config.json"
+    owner: "{{ tdarr_user }}"
+    group: "{{ tdarr_group }}"
+    mode: "0600"
+
+- name: Check for existing Tdarr systemd unit files
+  ansible.builtin.stat:
+    path: "/etc/systemd/system/{{ item.service }}.service"
+  loop: "{{ tdarr_modules }}"
+  register: tdarr_unit_file_checks
+
+- name: Stop and disable Tdarr modules that are no longer enabled
+  ansible.builtin.systemd_service:
+    name: "{{ item.item.service }}"
+    enabled: false
+    state: stopped
+  loop: "{{ tdarr_unit_file_checks.results | selectattr('stat.exists') | list }}"
+  when: item.item.name not in tdarr_enabled_module_names
+
+- name: Remove systemd units of Tdarr modules that are not enabled
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item.service }}.service"
+    state: absent
+  loop: "{{ tdarr_modules }}"
+  when: item.name not in tdarr_enabled_module_names
+  register: tdarr_disabled_unit_removals
+
+- name: Reload systemd daemon after removing unit files
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: tdarr_disabled_unit_removals.results | selectattr('changed') | list | count > 0
+
+- name: Remove folders of Tdarr modules that are not enabled
+  ansible.builtin.file:
+    path: "{{ tdarr_dir }}/{{ item.name }}"
+    state: absent
+  loop: "{{ tdarr_modules }}"
+  when: item.name not in tdarr_enabled_module_names
+
+- name: Set up Tdarr systemd units
+  ansible.builtin.template:
+    src: "{{ item.service }}.service"
+    dest: "/etc/systemd/system/{{ item.service }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ tdarr_modules }}"
+  when: item.name in tdarr_enabled_module_names
+  register: tdarr_unit_templates
+  notify: Restart Tdarr services
+
+- name: Reload systemd daemon after unit file changes
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: tdarr_unit_templates.results | selectattr('changed') | selectattr('skipped', 'undefined') | list | count > 0
+
+- name: Manage Tdarr services
+  ansible.builtin.systemd_service:
+    name: "{{ item.service }}"
+    enabled: "{{ tdarr_state == 'started' }}"
+    state: "{{ tdarr_state }}"
+  loop: "{{ tdarr_modules }}"
+  when: item.name in tdarr_enabled_module_names

@@ -1,8 +1,19 @@
 #SPDX-License-Identifier: MIT-0
 ---
+- name: Validate the platform is supported by Tdarr
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family in ['Debian', 'RedHat']
+      - ansible_facts.architecture in tdarr_arch_map
+    fail_msg: >-
+      Tdarr supports Debian and RedHat family systems on x86_64 or aarch64;
+      this host is {{ ansible_facts.os_family }}/{{ ansible_facts.architecture }}.
+    quiet: true
+
+- name: Remove Tdarr when state is absent
+  ansible.builtin.include_tasks: teardown.yml
+  when: tdarr_state == 'absent'
+
 - name: Run setup tasks
   ansible.builtin.include_tasks: setup-{{ ansible_facts.os_family }}.yml
-
-- name: Task is running from within the role
-  ansible.builtin.debug:
-    msg: "This is a task from my_role."
+  when: tdarr_state != 'absent'

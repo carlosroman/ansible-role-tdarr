@@ -1,0 +1,61 @@
+#SPDX-License-Identifier: MIT-0
+---
+# Included once per enabled module (loop_var: tdarr_module).
+# Reproduces what Tdarr_Updater does: verify the release ZIP against the
+# upstream SHA-256 manifest and replace the module folder wholesale.
+- name: Set facts for Tdarr {{ tdarr_module.name }}
+  ansible.builtin.set_fact:
+    tdarr_module_dir: "{{ tdarr_dir }}/{{ tdarr_module.name }}"
+    tdarr_module_zip: "{{ tdarr_download_dir }}/{{ tdarr_module.name }}-{{ tdarr_version }}.zip"
+    tdarr_module_installed_version: >-
+      {{ tdarr_installed_config.get('modules', {})
+            .get(tdarr_module.name, {}).get('currentVersion', '') }}
+
+- name: Check for Tdarr binary of {{ tdarr_module.name }}
+  ansible.builtin.stat:
+    path: "{{ tdarr_module_dir }}/{{ tdarr_module.name }}"
+  register: tdarr_module_binary
+
+- name: Set install-needed fact for Tdarr {{ tdarr_module.name }}
+  ansible.builtin.set_fact:
+    tdarr_module_needs_install: >-
+      {{ tdarr_module_installed_version != tdarr_version
+         or not tdarr_module_binary.stat.exists }}
+
+- name: Download Tdarr release archive for {{ tdarr_module.name }}
+  ansible.builtin.get_url:
+    url: "{{ tdarr_base_url }}/{{ tdarr_version }}/{{ tdarr_platform_arch }}/{{ tdarr_module.name }}.zip"
+    dest: "{{ tdarr_module_zip }}"
+    checksum: >-
+      sha256:{{ tdarr_checksum_overrides[tdarr_module.name] | default(tdarr_manifest_sha256[tdarr_module.name]) }}
+    owner: root
+    group: root
+    mode: "0644"
+  when: tdarr_module_needs_install | bool
+
+- name: Remove previous installation of {{ tdarr_module.name }}
+  ansible.builtin.file:
+    path: "{{ tdarr_module_dir }}"
+    state: absent
+  when:
+    - tdarr_module_needs_install | bool
+    - tdarr_module_binary.stat.exists
+
+# Tdarr modules are self-contained folders; the module executable and its
+# bundled runtime/tools must be executable, mirroring the upstream updater.
+- name: Unarchive Tdarr {{ tdarr_module.name }}
+  ansible.builtin.unarchive:
+    src: "{{ tdarr_module_zip }}"
+    dest: "{{ tdarr_module_dir }}"
+    remote_src: true
+    owner: "{{ tdarr_user }}"
+    group: "{{ tdarr_group }}"
+    mode: "0755"
+  when: tdarr_module_needs_install | bool
+  notify: Restart Tdarr services
+
+- name: Remove downloaded archive of {{ tdarr_module.name }}
+  ansible.builtin.file:
+    path: "{{ tdarr_module_zip }}"
+    state: absent
+  when: tdarr_module_needs_install | bool

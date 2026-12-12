@@ -1,3 +1,10 @@
 #SPDX-License-Identifier: MIT-0
 ---
-# handlers file for role
+- name: Restart Tdarr services
+  ansible.builtin.systemd_service:
+    name: "{{ item.service }}"
+    state: restarted
+  loop: "{{ tdarr_modules }}"
+  when:
+    - item.name in tdarr_enabled_module_names
+    - tdarr_state == 'started'

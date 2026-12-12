@@ -1,0 +1,40 @@
+#SPDX-License-Identifier: MIT-0
+---
+# tdarr_state == 'absent': remove services and binaries but keep Tdarr's
+# configs/, logs/ and server/ data inside tdarr_dir.
+- name: Check for Tdarr systemd unit files
+  ansible.builtin.stat:
+    path: "/etc/systemd/system/{{ item.service }}.service"
+  loop: "{{ tdarr_modules }}"
+  register: tdarr_teardown_unit_files
+
+- name: Stop and disable Tdarr services
+  ansible.builtin.systemd_service:
+    name: "{{ item.item.service }}"
+    enabled: false
+    state: stopped
+  loop: "{{ tdarr_teardown_unit_files.results | selectattr('stat.exists') | list }}"
+
+- name: Remove Tdarr systemd units
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item.service }}.service"
+    state: absent
+  loop: "{{ tdarr_modules }}"
+  register: tdarr_teardown_units
+
+- name: Reload systemd daemon after removing unit files
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: tdarr_teardown_units.results | selectattr('changed') | list | count > 0
+
+- name: Remove Tdarr module folders
+  ansible.builtin.file:
+    path: "{{ tdarr_dir }}/{{ item.name }}"
+    state: absent
+  loop: "{{ tdarr_modules }}"
+
+- name: Remove downloaded Tdarr archives
+  ansible.builtin.file:
+    path: "{{ tdarr_download_dir }}/{{ item.name }}-{{ tdarr_version }}.zip"
+    state: absent
+  loop: "{{ tdarr_modules }}"
