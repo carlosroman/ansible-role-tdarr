@@ -1,5 +1,20 @@
 #SPDX-License-Identifier: MIT-0
 ---
+# Out-of-scope dependency (see AGENTS.md): the role requires unzip to extract
+# release archives but must not install it, so fail fast with guidance.
+- name: Assert unzip is available on the target
+  ansible.builtin.command: which unzip
+  changed_when: false
+  failed_when: false
+  register: tdarr_unzip_check
+
+- name: Fail when unzip is missing
+  ansible.builtin.fail:
+    msg: >-
+      This role requires the 'unzip' command on the managed host but it was not found in
+      PATH. Install it first (Debian/Ubuntu: apt install unzip; RedHat: dnf install unzip).
+  when: tdarr_unzip_check.rc | default(2) != 0
+
 - name: Create Tdarr group
   ansible.builtin.group:
     name: "{{ tdarr_group }}"

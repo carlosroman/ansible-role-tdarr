@@ -11,7 +11,11 @@ required.
 
 ## Requirements
 
-None.
+The role extracts Tdarr release ZIP archives and therefore requires the `unzip`
+command on the managed host. It deliberately does not install it:
+
+- Debian/Ubuntu: `apt install unzip`
+- RedHat/Rocky/Amazon Linux: `dnf install unzip`
 
 ## Role Variables
 
