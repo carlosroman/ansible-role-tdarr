@@ -18,6 +18,8 @@
 
   roles:
     - role: carlosroman.tdarr
+      vars:
+        tdarr_version: latest
 
   post_tasks:
     - name: Verify Tdarr systemd unit files exist
@@ -74,17 +76,18 @@
       retries: 12
       delay: 5
 
-    - name: Verify pinned version is recorded in the updater configuration
+    - name: Verify resolved version is recorded in the updater configuration
       ansible.builtin.slurp:
         src: /opt/tdarr/configs/Tdarr_Updater_Config.json
       register: tdarr_verify_updater_config
 
-    - name: Assert Tdarr modules are installed at the pinned version
+    - name: Assert Tdarr modules are installed at the resolved version
       ansible.builtin.assert:
         that:
-          - tdarr_verify_updater_config_dict.modules[item].currentVersion == '3.12.00'
-          - tdarr_verify_updater_config_dict.modules[item].requiredVersion == '3.12.00'
-        fail_msg: "{{ item }} not at pinned version"
+          - tdarr_desired_versions[item] is match('^[0-9]+\\.[0-9]+\\.[0-9]+$')
+          - tdarr_verify_updater_config_dict.modules[item].currentVersion == tdarr_desired_versions[item]
+          - tdarr_verify_updater_config_dict.modules[item].requiredVersion == tdarr_desired_versions[item]
+        fail_msg: "{{ item }} is not at resolved version {{ tdarr_desired_versions[item] }}"
       vars:
         tdarr_verify_updater_config_dict: >-
           {{ tdarr_verify_updater_config.content | b64decode | from_json }}
