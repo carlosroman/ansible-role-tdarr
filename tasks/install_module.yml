@@ -7,9 +7,7 @@
   ansible.builtin.set_fact:
     tdarr_module_dir: "{{ tdarr_dir }}/{{ tdarr_module.name }}"
     tdarr_module_zip: "{{ tdarr_download_dir }}/{{ tdarr_module.name }}-{{ tdarr_version }}.zip"
-    tdarr_module_installed_version: >-
-      {{ tdarr_installed_config.get('modules', {})
-            .get(tdarr_module.name, {}).get('currentVersion', '') }}
+    tdarr_module_installed_version: "{{ tdarr_installed_config.get('modules', {}).get(tdarr_module.name, {}).get('currentVersion', '') }}"
 
 - name: Check for Tdarr binary of {{ tdarr_module.name }}
   ansible.builtin.stat:
@@ -40,6 +38,15 @@
   when:
     - tdarr_module_needs_install | bool
     - tdarr_module_binary.stat.exists
+
+- name: Create module folder for {{ tdarr_module.name }}
+  ansible.builtin.file:
+    path: "{{ tdarr_module_dir }}"
+    state: directory
+    owner: "{{ tdarr_user }}"
+    group: "{{ tdarr_group }}"
+    mode: "0755"
+  when: tdarr_module_needs_install | bool
 
 # Tdarr modules are self-contained folders; the module executable and its
 # bundled runtime/tools must be executable, mirroring the upstream updater.

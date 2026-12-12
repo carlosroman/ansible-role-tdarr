@@ -57,7 +57,7 @@
 - name: Fetch Tdarr release manifests
   ansible.builtin.uri:
     url: "{{ tdarr_base_url }}/{{ tdarr_version }}/{{ tdarr_platform_arch }}/{{ item.name }}.zip.manifest.json"
-    return_contents: true
+    return_content: true
     timeout: 30
   loop: "{{ tdarr_modules }}"
   when: item.name in tdarr_enabled_module_names
