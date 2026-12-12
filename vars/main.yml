@@ -1,3 +1,20 @@
 #SPDX-License-Identifier: MIT-0
 ---
-# vars file for role
+# Tdarr release builds keyed by target architecture.
+tdarr_arch_map:
+  x86_64: linux_x64
+  aarch64: linux_arm64
+
+# platform_arch segment used in Tdarr download URLs.
+tdarr_platform_arch: "{{ tdarr_arch_map[ansible_facts.architecture] }}"
+
+# Tdarr modules provided by the role: release ZIP / install folder name and
+# the systemd unit that runs it.
+tdarr_modules:
+  - name: Tdarr_Server
+    service: tdarr-server
+  - name: Tdarr_Node
+    service: tdarr-node
+
+# Where release ZIPs are staged before extraction.
+tdarr_download_dir: "/var/tmp"

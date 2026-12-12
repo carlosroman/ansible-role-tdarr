@@ -1,3 +1,42 @@
 #SPDX-License-Identifier: MIT-0
 ---
-# defaults file for role
+# Desired state of the Tdarr services: started, stopped, or absent.
+# absent stops/disables the services, removes the systemd units and module
+# folders, but keeps configs/, logs/ and server data in tdarr_dir.
+tdarr_state: "started"
+
+# Tdarr release to install; the role reinstalls modules when this changes.
+tdarr_version: "3.12.00"
+
+# Base URL of the official Tdarr release storage (per-version, per-architecture
+# module ZIPs plus their <Module>.zip.manifest.json checksum manifests).
+tdarr_base_url: "https://storage.tdarr.io/versions"
+
+# Tdarr installation root; holds Tdarr_Server/, Tdarr_Node/, configs/, logs/,
+# and server/ (database). Tdarr resolves these relative to its module folders.
+tdarr_dir: "/opt/tdarr"
+
+# System account the Tdarr services run as.
+tdarr_user: "tdarr"
+tdarr_group: "tdarr"
+
+# Install and manage the Tdarr Server / Tdarr Node modules.
+tdarr_server_enabled: true
+tdarr_node_enabled: true
+
+# Ports passed to the Server as systemd Environment= variables, which take
+# precedence over Tdarr's JSON configs (so UI edits are never clobbered).
+tdarr_server_api_port: 8266
+tdarr_web_ui_port: 8265
+
+# URL the Node connects to (serverURL). Point at another host's Server if needed.
+tdarr_node_server_url: "http://127.0.0.1:{{ tdarr_server_api_port }}"
+
+# Extra Environment= lines for each service, e.g. { transcodecpuWorkers: "2" }.
+tdarr_server_environment: {}
+tdarr_node_environment: {}
+
+# Manual SHA-256 checksums keyed by module name, e.g. { Tdarr_Server: "abc..." }.
+# When a module has no override, its checksum comes from the upstream
+# <Module>.zip.manifest.json release manifest.
+tdarr_checksum_overrides: {}
