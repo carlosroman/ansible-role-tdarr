@@ -10,7 +10,7 @@
       ansible.builtin.raw: |
         . /etc/os-release
         if [ "$ID" = fedora ] && [ "${VERSION_ID:-0}" -ge 45 ]; then
-          dnf install -y python3.14
+          dnf install -y python3.14 unzip
         else
           echo "python3.14 bootstrap not required"
         fi

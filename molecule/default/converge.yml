@@ -15,6 +15,9 @@
       ansible.builtin.package:
         name: unzip
         state: present
+      when:
+        - not (ansible_facts['distribution'] == 'Fedora'
+               and ansible_facts['distribution_major_version'] is version('45', '>='))
 
   roles:
     - role: carlosroman.tdarr
