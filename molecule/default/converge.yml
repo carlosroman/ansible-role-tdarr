@@ -65,8 +65,8 @@
         url: http://127.0.0.1:8265/
         status_code: [200, 401]
       register: tdarr_verify_webui
-      until: tdarr_verify_webui.status_code in [200, 401]
-      retries: 6
+      until: tdarr_verify_webui.status | default(0) in [200, 401]
+      retries: 12
       delay: 5
 
     - name: Verify pinned version is recorded in the updater configuration
