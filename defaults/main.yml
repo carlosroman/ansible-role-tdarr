@@ -5,8 +5,16 @@
 # folders, but keeps configs/, logs/ and server data in tdarr_dir.
 tdarr_state: "started"
 
-# Tdarr release to install; the role reinstalls modules when this changes.
-tdarr_version: "3.12.00"
+# Tdarr release to install. Required: the empty default makes the role fail
+# until you set it to one of:
+#   present -> install the newest release once, then never upgrade
+#   latest  -> upgrade whenever Tdarr publishes a new release
+#   3.12.00 -> pin an explicit release (validated against the package index)
+tdarr_version: ""
+
+# JSON index of all published Tdarr releases; used to validate pinned
+# versions and resolve present/latest.
+tdarr_package_index_url: "https://storage.tdarr.io/versions.json"
 
 # Base URL of the official Tdarr release storage (per-version, per-architecture
 # module ZIPs plus their <Module>.zip.manifest.json checksum manifests).
