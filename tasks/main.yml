@@ -14,6 +14,5 @@
   ansible.builtin.include_tasks: teardown.yml
   when: tdarr_state == 'absent'
 
-- name: Run setup tasks
-  ansible.builtin.include_tasks: setup-{{ ansible_facts.os_family }}.yml
-  when: tdarr_state != 'absent'
+- name: Install and configure Tdarr
+  ansible.builtin.include_tasks: install.yml

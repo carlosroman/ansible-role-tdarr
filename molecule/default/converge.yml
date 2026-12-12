@@ -11,6 +11,11 @@
       changed_when: false
       when: ansible_facts['os_family'] == 'Debian'
 
+    - name: Install unzip
+      ansible.builtin.package:
+        name: unzip
+        state: present
+
   roles:
     - role: carlosroman.tdarr
 
