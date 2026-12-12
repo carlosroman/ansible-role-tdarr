@@ -5,14 +5,103 @@
 
   pre_tasks:
     - name: Update apt cache.
-      apt: update_cache=true cache_valid_time=600
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 600
       changed_when: false
       when: ansible_facts['os_family'] == 'Debian'
 
   roles:
-    - role: carlosroman.base_role
+    - role: carlosroman.tdarr
 
   post_tasks:
-    - name: Verify
-      ansible.builtin.debug:
-        msg: "Add your verification tasks here."
+    - name: Verify Tdarr systemd unit files exist
+      ansible.builtin.stat:
+        path: "/etc/systemd/system/{{ item }}.service"
+      loop:
+        - tdarr-server
+        - tdarr-node
+      register: tdarr_verify_units
+      changed_when: false
+
+    - name: Assert Tdarr systemd unit files exist
+      ansible.builtin.assert:
+        that: item.stat.exists
+        fail_msg: "{{ item.item }}.service unit file is missing"
+      loop: "{{ tdarr_verify_units.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Verify Tdarr services are enabled and active
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+      loop:
+        - tdarr-server
+        - tdarr-node
+      register: tdarr_verify_services
+      changed_when: false
+
+    - name: Assert Tdarr services are enabled and active
+      ansible.builtin.assert:
+        that:
+          - item.status.LoadState == 'loaded'
+          - item.status.ActiveState == 'active'
+          - item.status.UnitFileState == 'enabled'
+        fail_msg: "{{ item.item }} is {{ item.status.ActiveState }}/{{ item.status.UnitFileState }}"
+      loop: "{{ tdarr_verify_services.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Wait for Tdarr Server ports to listen
+      ansible.builtin.wait_for:
+        port: "{{ item }}"
+        timeout: 90
+      loop:
+        - 8265  # web UI
+        - 8266  # server API
+
+    - name: Verify Tdarr Web UI responds
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8265/
+        status_code: [200, 401]
+      register: tdarr_verify_webui
+      until: tdarr_verify_webui.status_code in [200, 401]
+      retries: 6
+      delay: 5
+
+    - name: Verify pinned version is recorded in the updater configuration
+      ansible.builtin.slurp:
+        src: /opt/tdarr/configs/Tdarr_Updater_Config.json
+      register: tdarr_verify_updater_config
+
+    - name: Assert Tdarr modules are installed at the pinned version
+      ansible.builtin.assert:
+        that:
+          - tdarr_verify_updater_config_dict.modules[item].currentVersion == '3.12.00'
+          - tdarr_verify_updater_config_dict.modules[item].requiredVersion == '3.12.00'
+        fail_msg: "{{ item }} not at pinned version"
+      vars:
+        tdarr_verify_updater_config_dict: >-
+          {{ tdarr_verify_updater_config.content | b64decode | from_json }}
+      loop:
+        - Tdarr_Server
+        - Tdarr_Node
+
+    - name: Verify Tdarr module binaries are executable
+      ansible.builtin.stat:
+        path: "/opt/tdarr/{{ item }}/{{ item }}"
+      loop:
+        - Tdarr_Server
+        - Tdarr_Node
+      register: tdarr_verify_binaries
+      changed_when: false
+
+    - name: Assert Tdarr module binaries are executable
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.executable
+        fail_msg: "/opt/tdarr/{{ item.item }}/{{ item.item }} is not executable"
+      loop: "{{ tdarr_verify_binaries.results }}"
+      loop_control:
+        label: "{{ item.item }}"
