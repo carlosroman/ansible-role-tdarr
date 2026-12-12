@@ -97,7 +97,7 @@
     fail_msg: >-
       tdarr_version '{{ tdarr_version }}' must be 'present', 'latest' or a published
       Tdarr release. Newest releases:
-      {{ tdarr_package_index.json.keys() | sort | reverse | first(5) | join(', ') }}
+      {{ (tdarr_package_index.json.keys() | sort | reverse | list)[0:5] | join(', ') }}
     quiet: true
 
 # versions.json maps every published release; keep the newest using the
