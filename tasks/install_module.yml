@@ -6,7 +6,7 @@
 - name: Set facts for Tdarr {{ tdarr_module.name }}
   ansible.builtin.set_fact:
     tdarr_module_dir: "{{ tdarr_dir }}/{{ tdarr_module.name }}"
-    tdarr_module_zip: "{{ tdarr_download_dir }}/{{ tdarr_module.name }}-{{ tdarr_version }}.zip"
+    tdarr_module_desired_version: "{{ tdarr_desired_versions[tdarr_module.name] }}"
     tdarr_module_installed_version: "{{ tdarr_installed_config.get('modules', {}).get(tdarr_module.name, {}).get('currentVersion', '') }}"
 
 - name: Check for Tdarr binary of {{ tdarr_module.name }}
@@ -17,15 +17,30 @@
 - name: Set install-needed fact for Tdarr {{ tdarr_module.name }}
   ansible.builtin.set_fact:
     tdarr_module_needs_install: >-
-      {{ tdarr_module_installed_version != tdarr_version
+      {{ tdarr_module_installed_version != tdarr_module_desired_version
          or not tdarr_module_binary.stat.exists }}
+
+# Checksums come from the release manifest next to the ZIP, unless the
+# operator pinned one via tdarr_checksum_overrides.
+- name: Fetch Tdarr release manifest of {{ tdarr_module.name }}
+  ansible.builtin.uri:
+    url: "{{ tdarr_base_url }}/{{ tdarr_module_desired_version }}/{{ tdarr_platform_arch }}/{{ tdarr_module.name }}.zip.manifest.json"
+    return_content: true
+    timeout: 30
+  register: tdarr_module_manifest
+  changed_when: false
+  when:
+    - tdarr_module_needs_install | bool
+    - tdarr_module.name not in tdarr_checksum_overrides
 
 - name: Download Tdarr release archive for {{ tdarr_module.name }}
   ansible.builtin.get_url:
-    url: "{{ tdarr_base_url }}/{{ tdarr_version }}/{{ tdarr_platform_arch }}/{{ tdarr_module.name }}.zip"
-    dest: "{{ tdarr_module_zip }}"
+    url: "{{ tdarr_base_url }}/{{ tdarr_module_desired_version }}/{{ tdarr_platform_arch }}/{{ tdarr_module.name }}.zip"
+    dest: "{{ tdarr_download_dir }}/{{ tdarr_module.name }}-{{ tdarr_module_desired_version }}.zip"
     checksum: >-
-      sha256:{{ tdarr_checksum_overrides[tdarr_module.name] | default(tdarr_manifest_sha256[tdarr_module.name]) }}
+      sha256:{{ tdarr_checksum_overrides[tdarr_module.name]
+                if tdarr_module.name in tdarr_checksum_overrides
+                else tdarr_module_manifest.json.zipSha256 }}
     owner: root
     group: root
     mode: "0644"
@@ -52,7 +67,7 @@
 # bundled runtime/tools must be executable, mirroring the upstream updater.
 - name: Unarchive Tdarr {{ tdarr_module.name }}
   ansible.builtin.unarchive:
-    src: "{{ tdarr_module_zip }}"
+    src: "{{ tdarr_download_dir }}/{{ tdarr_module.name }}-{{ tdarr_module_desired_version }}.zip"
     dest: "{{ tdarr_module_dir }}"
     remote_src: true
     owner: "{{ tdarr_user }}"
@@ -63,6 +78,6 @@
 
 - name: Remove downloaded archive of {{ tdarr_module.name }}
   ansible.builtin.file:
-    path: "{{ tdarr_module_zip }}"
+    path: "{{ tdarr_download_dir }}/{{ tdarr_module.name }}-{{ tdarr_module_desired_version }}.zip"
     state: absent
   when: tdarr_module_needs_install | bool

@@ -33,8 +33,16 @@
     state: absent
   loop: "{{ tdarr_modules }}"
 
+- name: Find downloaded Tdarr archives
+  ansible.builtin.find:
+    paths: "{{ tdarr_download_dir }}"
+    patterns: "Tdarr_*.zip"
+  register: tdarr_teardown_archives
+
 - name: Remove downloaded Tdarr archives
   ansible.builtin.file:
-    path: "{{ tdarr_download_dir }}/{{ item.name }}-{{ tdarr_version }}.zip"
+    path: "{{ item.path }}"
     state: absent
-  loop: "{{ tdarr_modules }}"
+  loop: "{{ tdarr_teardown_archives.files }}"
+  loop_control:
+    label: "{{ item.path }}"

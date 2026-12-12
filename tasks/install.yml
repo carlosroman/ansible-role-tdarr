@@ -1,5 +1,17 @@
 #SPDX-License-Identifier: MIT-0
 ---
+# tdarr_version is intentionally empty by default; force an explicit choice
+# between present, latest, or a pinned release before touching the system.
+- name: Require tdarr_version to be set
+  ansible.builtin.assert:
+    that:
+      - tdarr_version | default('') | length > 0
+    fail_msg: >-
+      tdarr_version is required. Set it to 'present' (install once, never
+      upgrade), 'latest' (track new releases) or an explicit release such as
+      '3.12.00'.
+    quiet: true
+
 # Out-of-scope dependency (see AGENTS.md): the role requires unzip to extract
 # release archives but must not install it, so fail fast with guidance.
 - name: Assert unzip is available on the target
@@ -62,29 +74,55 @@
 
 # configs/Tdarr_Updater_Config.json tracks per-module currentVersion and
 # requiredVersion; the role rewrites it so manual runs of the upstream
-# Tdarr_Updater stay pinned to tdarr_version as well.
+# Tdarr_Updater stay aligned with the resolved version as well.
 - name: Parse installed Tdarr versions
   ansible.builtin.set_fact:
     tdarr_installed_config: >-
       {{ (tdarr_updater_config_raw.content | b64decode | from_json)
          if tdarr_updater_config_stat.stat.exists else {} }}
 
-- name: Fetch Tdarr release manifests
+- name: Fetch Tdarr package index
   ansible.builtin.uri:
-    url: "{{ tdarr_base_url }}/{{ tdarr_version }}/{{ tdarr_platform_arch }}/{{ item.name }}.zip.manifest.json"
+    url: "{{ tdarr_package_index_url }}"
     return_content: true
     timeout: 30
-  loop: "{{ tdarr_modules }}"
-  when: item.name in tdarr_enabled_module_names
-  register: tdarr_manifests
+  register: tdarr_package_index
   changed_when: false
 
-- name: Build module checksum lookup from release manifests
+- name: Validate tdarr_version against the published releases
+  ansible.builtin.assert:
+    that:
+      - tdarr_version in ['present', 'latest'] or tdarr_version in tdarr_package_index.json
+      - tdarr_package_index.json.keys() | select('match', '^[0-9]+\.[0-9]+\.[0-9]+$') | list | count > 0
+    fail_msg: >-
+      tdarr_version '{{ tdarr_version }}' must be 'present', 'latest' or a published
+      Tdarr release. Newest releases:
+      {{ tdarr_package_index.json.keys() | sort | reverse | first(5) | join(', ') }}
+    quiet: true
+
+# versions.json maps every published release; keep the newest using the
+# version test so ordering stays numeric (3.12.00 > 3.9.00).
+- name: Find latest published Tdarr version
   ansible.builtin.set_fact:
-    tdarr_manifest_sha256: >-
-      {{ dict(tdarr_manifests.results | selectattr('json', 'defined') | map(attribute='item.name')
-              | zip(tdarr_manifests.results | selectattr('json', 'defined')
-                    | map(attribute='json.zipSha256'))) }}
+    tdarr_latest_version: >-
+      {{ item if tdarr_latest_version is not defined
+              or item is version(tdarr_latest_version, '>')
+         else tdarr_latest_version }}
+  loop: "{{ tdarr_package_index.json.keys() | select('match', '^[0-9]+\\.[0-9]+\\.[0-9]+$') | list }}"
+
+# Resolve the version each enabled module should run: present keeps what is
+# installed (installing the latest only on first run), latest always tracks
+# the newest published release, anything else is the pin itself.
+- name: Set desired Tdarr version per module
+  ansible.builtin.set_fact:
+    tdarr_desired_versions: >-
+      {{ tdarr_desired_versions | default({}) | combine({item.name:
+         (tdarr_installed_config.get('modules', {}).get(item.name, {}).get('currentVersion', '')
+          or tdarr_latest_version)
+         if tdarr_version == 'present'
+         else (tdarr_latest_version if tdarr_version == 'latest' else tdarr_version)}) }}
+  loop: "{{ tdarr_modules }}"
+  when: item.name in tdarr_enabled_module_names
 
 - name: Install Tdarr modules
   ansible.builtin.include_tasks: install_module.yml
