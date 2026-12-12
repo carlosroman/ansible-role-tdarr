@@ -1,0 +1,15 @@
+{
+  "platform_arch": "default",
+  "modules": {
+{% for module in tdarr_modules %}
+{% set module_enabled = module.name in tdarr_enabled_module_names %}
+{% set installed = tdarr_installed_config.get('modules', {}).get(module.name, {}) %}
+    "{{ module.name }}": {
+      "enabled": {{ module_enabled | to_json }},
+      "requiredVersion": {{ tdarr_version | to_json }},
+      "currentVersion": {{ (tdarr_version if module_enabled else installed.get('currentVersion', '')) | to_json }}
+    }{% if not loop.last %},{% endif %}
+
+{% endfor %}
+  }
+}

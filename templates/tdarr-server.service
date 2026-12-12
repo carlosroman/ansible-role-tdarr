@@ -1,0 +1,26 @@
+[Unit]
+Description=Tdarr Server
+Documentation=https://docs.tdarr.io
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ tdarr_user }}
+Group={{ tdarr_group }}
+WorkingDirectory={{ tdarr_dir }}
+Environment=serverPort={{ tdarr_server_api_port }}
+Environment=webUIPort={{ tdarr_web_ui_port }}
+{% for key, value in tdarr_server_environment.items() %}
+Environment={{ key }}={{ value }}
+{% endfor %}
+ExecStart={{ tdarr_dir }}/Tdarr_Server/Tdarr_Server
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+KillMode=process
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
